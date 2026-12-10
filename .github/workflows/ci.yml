@@ -9,6 +9,29 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check exclusions
+        run: |
+          for f in ci/exclude/*; do
+            [ -f "$f" ] || continue
+            while IFS= read -r path || [ -n "$path" ]; do
+              if [ -n "$path" ] && [ -e "$path" ]; then
+                echo "$f excludes $path, which is present."
+                exit 1
+              fi
+            done < "$f"
+          done
+      - name: Wait for holds
+        run: |
+          for f in ci/hold/*.json; do
+            [ -f "$f" ] || continue
+            branch=$(jq -r '.branch' "$f")
+            deadline=$(jq -r '.until' "$f")
+            while [ "$(date +%s)" -lt "$deadline" ] &&
+              git ls-remote --exit-code --heads origin "$branch" > /dev/null; do
+              echo "Waiting for $branch to go."
+              sleep 5
+            done
+          done
       - name: Read the scenario
         run: |
           fail=$(jq -r '.fail' ci/scenario.json)
