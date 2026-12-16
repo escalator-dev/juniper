@@ -7,6 +7,9 @@ jobs:
   ci:
     name: ci
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      statuses: write
     steps:
       - uses: actions/checkout@v4
       - name: Check exclusions
@@ -41,3 +44,17 @@ jobs:
             echo "The scenario asks this run to fail."
             exit 1
           fi
+      - name: Report verify
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+          OUTCOME: ${{ job.status }}
+        run: |
+          state=$(jq -r '.verify // empty' ci/scenario.json)
+          if [ -z "$state" ]; then
+            if [ "$OUTCOME" = "success" ]; then state=success; else state=failure; fi
+          fi
+          echo "verify=$state"
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$COMMIT" -f state="$state" -f context=verify > /dev/null
