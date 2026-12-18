@@ -4,8 +4,21 @@ on:
   push:
     branches: [main]
 jobs:
+  setup:
+    name: setup
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      skip: ${{ steps.read.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        run: echo "skip=$(jq -r '.skipDrafts // false' ci/scenario.json)" >> "$GITHUB_OUTPUT"
   ci:
     name: ci
+    needs: setup
+    if: ${{ !cancelled() && (needs.setup.outputs.skip != 'true' || !github.event.pull_request.draft) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
